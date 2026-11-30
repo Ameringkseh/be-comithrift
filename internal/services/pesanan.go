@@ -72,11 +72,11 @@ func generateKodePesanan() string {
 // Create membuat pesanan secara atomik di dalam satu transaksi GORM
 // Mengunci baris produk dengan SELECT ... FOR UPDATE untuk mencegah race condition (F-04, F-05, P-02, P-03)
 func (s *pesananService) Create(ctx context.Context, req CreatePesananInput) (*models.Pesanan, error) {
-	if len(req.Items) == 0 {
-		return nil, fmt.Errorf("%w: keranjang pesanan tidak boleh kosong", ErrValidasi)
+	if len(req.Items) == 0 && req.NominalDonasi <= 0 {
+		return nil, fmt.Errorf("%w: keranjang pesanan tidak boleh kosong kecuali jika melakukan donasi", ErrValidasi)
 	}
 
-	// Cek duplikasi ID produk di dalam request yang sama
+	// Cek duplikasi ID produk di dalam request yang sama jika ada item
 	seen := make(map[uint]bool)
 	for _, it := range req.Items {
 		if it.IDProduk == 0 {

@@ -37,7 +37,7 @@ type CreatePesananRequest struct {
 	NominalDonasi     int64            `json:"nominal_donasi" validate:"gte=0"`
 	Catatan           string           `json:"catatan"`
 	MetodePembayaran  string           `json:"metode_pembayaran"`
-	Items             []ItemPesananReq `json:"items" validate:"required,min=1,dive"`
+	Items             []ItemPesananReq `json:"items" validate:"omitempty,dive"`
 }
 
 // Create menangani endpoint publik POST /api/pesanan (F-02, F-03, F-04, F-05, P-02, P-03)
@@ -58,6 +58,11 @@ func (h *PesananHandler) Create(c *fiber.Ctx) error {
 
 	if err := h.validator.Struct(req); err != nil {
 		return middleware.RespondError(c, fiber.StatusBadRequest, "VALIDASI_GAGAL", fmt.Sprintf("Validasi input gagal: %v", err))
+	}
+
+	// Validasi aturan bisnis: jika tidak ada produk yang dibeli, harus ada nominal donasi minimal Rp 1.000
+	if len(req.Items) == 0 && req.NominalDonasi < 1000 {
+		return middleware.RespondError(c, fiber.StatusBadRequest, "VALIDASI_GAGAL", "Keranjang belanja tidak boleh kosong kecuali jika melakukan donasi langsung (minimal Rp 1.000).")
 	}
 
 	var itemsInput []services.ItemPesananInput

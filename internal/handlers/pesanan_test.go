@@ -146,6 +146,54 @@ func TestCreatePesananSuccess_P02(t *testing.T) {
 	}
 }
 
+// Skenario P-02-B: Membuat pesanan donasi langsung tanpa produk (Status 201)
+func TestCreatePesananDirectDonationSuccess(t *testing.T) {
+	app, mock := setupPesananTestApp(t)
+
+	// 1. Transaction BEGIN
+	mock.ExpectBegin()
+
+	// 2. INSERT into pesanan (tanpa insert item_pesanan karena items kosong)
+	mock.ExpectQuery(`INSERT INTO "pesanan"`).
+		WillReturnRows(sqlmock.NewRows([]string{"id_pesanan"}).AddRow(101))
+
+	// 3. Transaction COMMIT
+	mock.ExpectCommit()
+
+	payload := map[string]interface{}{
+		"nama_pembeli":        "Donatur Baik",
+		"kontak_whatsapp":     "081299998888",
+		"metode_serah_terima": "Donasi Digital Langsung",
+		"nominal_donasi":      50000,
+		"catatan":             "Semoga berkah untuk nutrisi balita",
+		"items":               []map[string]interface{}{},
+	}
+	body, _ := json.Marshal(payload)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/pesanan", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := app.Test(req)
+	if err != nil || resp.StatusCode != http.StatusCreated {
+		t.Fatalf("expected 201 Created for Direct Donation, got: %d", resp.StatusCode)
+	}
+
+	var res struct {
+		Data models.Pesanan `json:"data"`
+	}
+	json.NewDecoder(resp.Body).Decode(&res)
+
+	if res.Data.TotalBelanja != 0 {
+		t.Errorf("expected total_belanja 0, got: %d", res.Data.TotalBelanja)
+	}
+	if res.Data.NominalDonasi != 50000 {
+		t.Errorf("expected nominal_donasi 50000, got: %d", res.Data.NominalDonasi)
+	}
+	if res.Data.StatusPesanan != models.StatusPesananMenungguPembayaran {
+		t.Errorf("expected status_pesanan menunggu_pembayaran, got: %s", res.Data.StatusPesanan)
+	}
+}
+
 // Skenario P-03: Membuat pesanan untuk produk yang sudah dipesan / tidak tersedia (Status 400 PRODUK_TIDAK_TERSEDIA)
 func TestCreatePesananUnavailable_P03(t *testing.T) {
 	app, mock := setupPesananTestApp(t)
