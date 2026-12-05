@@ -1,0 +1,8 @@
+$kind: http-request
+name: New Request
+url: http://localhost:8080/api/produk?kategori=Jaket&ukuran=XL
+method: GET
+queryParams:
+  kategori: Jaket
+  ukuran: XL
+order: 3000

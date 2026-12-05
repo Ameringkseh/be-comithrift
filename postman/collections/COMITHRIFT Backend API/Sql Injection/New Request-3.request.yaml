@@ -1,0 +1,7 @@
+$kind: http-request
+name: New Request
+url: http://localhost:8080/api/produk?kategori=TidakAda
+method: GET
+queryParams:
+  kategori: TidakAda
+order: 4000
