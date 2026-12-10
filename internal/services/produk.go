@@ -20,14 +20,15 @@ type ProdukFilter struct {
 
 // UpdateProdukInput field opsional untuk memperbarui data produk
 type UpdateProdukInput struct {
-	NamaProduk *string
-	Harga      *int64
-	Deskripsi  *string
-	Ukuran     *string
-	Kondisi    *string
-	Kategori   *string
-	Foto       *string
-	Status     *string
+	NamaProduk   *string
+	Harga        *int64
+	Deskripsi    *string
+	Ukuran       *string
+	Kondisi      *string
+	Kategori     *string
+	Foto         *string
+	Status       *string
+	CatatanAdmin *string
 }
 
 type ProdukService interface {
@@ -36,6 +37,7 @@ type ProdukService interface {
 	Create(ctx context.Context, produk *models.Produk) (*models.Produk, error)
 	Update(ctx context.Context, id uint, input UpdateProdukInput) (*models.Produk, error)
 	Delete(ctx context.Context, id uint) error
+	ProsesPersetujuan(ctx context.Context, id uint, keputusan string, catatanAdmin string) (*models.Produk, error)
 }
 
 type produkService struct {
@@ -98,7 +100,9 @@ func (s *produkService) Create(ctx context.Context, produk *models.Produk) (*mod
 		produk.Status = models.StatusProdukTersedia
 	} else if produk.Status != models.StatusProdukTersedia &&
 		produk.Status != models.StatusProdukDipesan &&
-		produk.Status != models.StatusProdukTerjual {
+		produk.Status != models.StatusProdukTerjual &&
+		produk.Status != models.StatusProdukMenungguPersetujuan &&
+		produk.Status != models.StatusProdukDitolak {
 		return nil, fmt.Errorf("%w: status produk tidak valid", ErrValidasi)
 	}
 
@@ -163,16 +167,55 @@ func (s *produkService) Update(ctx context.Context, id uint, input UpdateProdukI
 
 	if input.Status != nil {
 		st := *input.Status
-		if st != models.StatusProdukTersedia && st != models.StatusProdukDipesan && st != models.StatusProdukTerjual {
-			return nil, fmt.Errorf("%w: status harus 'tersedia', 'dipesan', atau 'terjual'", ErrValidasi)
+		if st != models.StatusProdukTersedia &&
+			st != models.StatusProdukDipesan &&
+			st != models.StatusProdukTerjual &&
+			st != models.StatusProdukMenungguPersetujuan &&
+			st != models.StatusProdukDitolak {
+			return nil, fmt.Errorf("%w: status harus 'tersedia', 'dipesan', 'terjual', 'menunggu_persetujuan', atau 'ditolak'", ErrValidasi)
 		}
 		updates["status"] = st
+	}
+
+	if input.CatatanAdmin != nil {
+		updates["catatan_admin"] = strings.TrimSpace(*input.CatatanAdmin)
 	}
 
 	if len(updates) > 0 {
 		if err := s.db.WithContext(ctx).Model(produk).Updates(updates).Error; err != nil {
 			return nil, fmt.Errorf("gagal memperbarui produk: %w", err)
 		}
+	}
+
+	return s.GetByID(ctx, id)
+}
+
+// ProsesPersetujuan menyetujui atau menolak produk yang diunggah Relawan (khusus Admin)
+func (s *produkService) ProsesPersetujuan(ctx context.Context, id uint, keputusan string, catatanAdmin string) (*models.Produk, error) {
+	produk, err := s.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var targetStatus string
+	var cleanCatatan string
+
+	switch strings.ToLower(strings.TrimSpace(keputusan)) {
+	case "disetujui":
+		targetStatus = models.StatusProdukTersedia
+		cleanCatatan = ""
+	case "ditolak":
+		targetStatus = models.StatusProdukDitolak
+		cleanCatatan = strings.TrimSpace(catatanAdmin)
+	default:
+		return nil, fmt.Errorf("%w: keputusan harus 'disetujui' atau 'ditolak'", ErrValidasi)
+	}
+
+	if err := s.db.WithContext(ctx).Model(produk).Updates(map[string]interface{}{
+		"status":        targetStatus,
+		"catatan_admin": cleanCatatan,
+	}).Error; err != nil {
+		return nil, fmt.Errorf("gagal memproses persetujuan produk: %w", err)
 	}
 
 	return s.GetByID(ctx, id)

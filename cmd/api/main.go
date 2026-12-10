@@ -109,6 +109,7 @@ func main() {
 	produkAdmin.Post("/", produkHandler.Create)
 	produkAdmin.Patch("/:id", produkHandler.Update)
 	produkAdmin.Delete("/:id", produkHandler.Delete)
+	produkAdmin.Patch("/:id/persetujuan", middleware.RequireRole(gormDB, models.PeranAdmin), produkHandler.ProsesPersetujuan)
 
 	// Endpoint pesanan admin hanya dapat diakses oleh Admin (Task 4.2, 4.3)
 	pesananAdmin := admin.Group("/pesanan")

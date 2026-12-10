@@ -34,19 +34,26 @@ type CreateProdukRequest struct {
 	Kondisi    string `json:"kondisi" validate:"required"`
 	Kategori   string `json:"kategori" validate:"required"`
 	Foto       string `json:"foto"` // URL / path Supabase Storage yang sudah diunggah klien
-	Status     string `json:"status" validate:"omitempty,oneof=tersedia dipesan terjual"`
+	Status     string `json:"status" validate:"omitempty,oneof=tersedia dipesan terjual menunggu_persetujuan ditolak"`
 }
 
 // Request struct untuk PATCH /api/admin/produk/:id
 type UpdateProdukRequest struct {
-	NamaProduk *string `json:"nama_produk"`
-	Harga      *int64  `json:"harga" validate:"omitempty,gt=0"`
-	Deskripsi  *string `json:"deskripsi"`
-	Ukuran     *string `json:"ukuran"`
-	Kondisi    *string `json:"kondisi"`
-	Kategori   *string `json:"kategori"`
-	Foto       *string `json:"foto"`
-	Status     *string `json:"status" validate:"omitempty,oneof=tersedia dipesan terjual"`
+	NamaProduk   *string `json:"nama_produk"`
+	Harga        *int64  `json:"harga" validate:"omitempty,gt=0"`
+	Deskripsi    *string `json:"deskripsi"`
+	Ukuran       *string `json:"ukuran"`
+	Kondisi      *string `json:"kondisi"`
+	Kategori     *string `json:"kategori"`
+	Foto         *string `json:"foto"`
+	Status       *string `json:"status" validate:"omitempty,oneof=tersedia dipesan terjual menunggu_persetujuan ditolak"`
+	CatatanAdmin *string `json:"catatan_admin"`
+}
+
+// Request struct untuk PATCH /api/admin/produk/:id/persetujuan (khusus Admin)
+type PersetujuanProdukRequest struct {
+	Keputusan    string `json:"keputusan" validate:"required,oneof=disetujui ditolak"`
+	CatatanAdmin string `json:"catatan_admin"`
 }
 
 // MapServiceError memetakan domain service error ke response HTTP sesuai 40-api-conventions.md
@@ -150,6 +157,12 @@ func (h *ProdukHandler) Create(c *fiber.Ctx) error {
 		return middleware.RespondError(c, fiber.StatusBadRequest, "VALIDASI_GAGAL", fmt.Sprintf("Validasi input gagal: %v", err))
 	}
 
+	status := req.Status
+	if peran, _ := c.Locals("peran").(string); peran == models.PeranRelawan {
+		// Produk unggahan Relawan wajib menunggu persetujuan Admin sebelum tayang ke publik
+		status = models.StatusProdukMenungguPersetujuan
+	}
+
 	produk := &models.Produk{
 		NamaProduk: req.NamaProduk,
 		Harga:      req.Harga,
@@ -158,7 +171,7 @@ func (h *ProdukHandler) Create(c *fiber.Ctx) error {
 		Kondisi:    req.Kondisi,
 		Kategori:   req.Kategori,
 		Foto:       req.Foto,
-		Status:     req.Status,
+		Status:     status,
 	}
 
 	created, err := h.service.Create(c.Context(), produk)
@@ -202,15 +215,20 @@ func (h *ProdukHandler) Update(c *fiber.Ctx) error {
 		return middleware.RespondError(c, fiber.StatusBadRequest, "VALIDASI_GAGAL", fmt.Sprintf("Validasi input gagal: %v", err))
 	}
 
+	if peran, _ := c.Locals("peran").(string); peran == models.PeranRelawan && req.Status != nil && *req.Status == models.StatusProdukTersedia {
+		return middleware.RespondError(c, fiber.StatusForbidden, "AKSES_DITOLAK", "Hanya Admin yang berwenang menyetujui penayangan produk.")
+	}
+
 	input := services.UpdateProdukInput{
-		NamaProduk: req.NamaProduk,
-		Harga:      req.Harga,
-		Deskripsi:  req.Deskripsi,
-		Ukuran:     req.Ukuran,
-		Kondisi:    req.Kondisi,
-		Kategori:   req.Kategori,
-		Foto:       req.Foto,
-		Status:     req.Status,
+		NamaProduk:   req.NamaProduk,
+		Harga:        req.Harga,
+		Deskripsi:    req.Deskripsi,
+		Ukuran:       req.Ukuran,
+		Kondisi:      req.Kondisi,
+		Kategori:     req.Kategori,
+		Foto:         req.Foto,
+		Status:       req.Status,
+		CatatanAdmin: req.CatatanAdmin,
 	}
 
 	updated, err := h.service.Update(c.Context(), uint(id), input)
@@ -251,6 +269,33 @@ func (h *ProdukHandler) Delete(c *fiber.Ctx) error {
 		"data": fiber.Map{
 			"message": "Produk berhasil dihapus.",
 		},
+	})
+}
+
+// ProsesPersetujuan menangani PATCH /api/admin/produk/:id/persetujuan (khusus Admin)
+func (h *ProdukHandler) ProsesPersetujuan(c *fiber.Ctx) error {
+	idParam := c.Params("id")
+	id, err := strconv.ParseUint(idParam, 10, 64)
+	if err != nil {
+		return middleware.RespondError(c, fiber.StatusBadRequest, "ID_TIDAK_VALID", "Parameter ID harus berupa angka.")
+	}
+
+	var req PersetujuanProdukRequest
+	if err := c.BodyParser(&req); err != nil {
+		return middleware.RespondError(c, fiber.StatusBadRequest, "BODY_TIDAK_VALID", "Format request tidak dapat dibaca.")
+	}
+
+	if err := h.validator.Struct(req); err != nil {
+		return middleware.RespondError(c, fiber.StatusBadRequest, "VALIDASI_GAGAL", fmt.Sprintf("Validasi input gagal: %v", err))
+	}
+
+	updated, err := h.service.ProsesPersetujuan(c.Context(), uint(id), req.Keputusan, req.CatatanAdmin)
+	if err != nil {
+		return MapServiceError(c, err)
+	}
+
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"data": updated,
 	})
 }
 

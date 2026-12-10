@@ -27,19 +27,22 @@ type DonasiRekap struct {
 
 // ProdukRekap ringkasan ketersediaan inventaris produk
 type ProdukRekap struct {
-	Tersedia int64 `json:"tersedia"`
-	Dipesan  int64 `json:"dipesan"`
-	Terjual  int64 `json:"terjual"`
-	Total    int64 `json:"total"`
+	Tersedia            int64 `json:"tersedia"`
+	Dipesan             int64 `json:"dipesan"`
+	Terjual             int64 `json:"terjual"`
+	MenungguPersetujuan int64 `json:"menunggu_persetujuan"`
+	Ditolak             int64 `json:"ditolak"`
+	Total               int64 `json:"total"`
 }
 
 // RekapResponse agregasi rekapitulasi untuk admin
 // Sumber: Tabel 3.7 proposal (GET /api/admin/rekap), F-11, T-14
 type RekapResponse struct {
-	Pesanan        PesananRekap `json:"pesanan"`
-	TotalPenjualan int64        `json:"total_penjualan"`
-	Donasi         DonasiRekap  `json:"donasi"`
-	Produk         ProdukRekap  `json:"produk"`
+	Pesanan        PesananRekap        `json:"pesanan"`
+	TotalPenjualan int64               `json:"total_penjualan"`
+	Donasi         DonasiRekap         `json:"donasi"`
+	Produk         ProdukRekap         `json:"produk"`
+	DonasiPerBulan []DonasiBulananItem `json:"donasi_per_bulan"`
 }
 
 type RekapService interface {
@@ -147,8 +150,17 @@ func (s *rekapService) GetRekap(ctx context.Context) (*RekapResponse, error) {
 			produkRekap.Dipesan = pc.Count
 		case models.StatusProdukTerjual:
 			produkRekap.Terjual = pc.Count
+		case models.StatusProdukMenungguPersetujuan:
+			produkRekap.MenungguPersetujuan = pc.Count
+		case models.StatusProdukDitolak:
+			produkRekap.Ditolak = pc.Count
 		}
 		produkRekap.Total += pc.Count
+	}
+
+	perBulan, err := buildDonasiPerBulan(ctx, s.db, true, nil)
+	if err != nil {
+		perBulan = seedEmptyMonths()
 	}
 
 	return &RekapResponse{
@@ -156,5 +168,6 @@ func (s *rekapService) GetRekap(ctx context.Context) (*RekapResponse, error) {
 		TotalPenjualan: totalPenjualan,
 		Donasi:         donasiRekap,
 		Produk:         produkRekap,
+		DonasiPerBulan: perBulan,
 	}, nil
 }

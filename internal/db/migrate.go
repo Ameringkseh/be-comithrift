@@ -46,7 +46,7 @@ func AutoMigrate(database *gorm.DB) error {
 		{
 			name:       "chk_produk_status",
 			table:      "produk",
-			constraint: "CHECK (status IN ('tersedia', 'dipesan', 'terjual'))",
+			constraint: "CHECK (status IN ('tersedia', 'dipesan', 'terjual', 'menunggu_persetujuan', 'ditolak'))",
 		},
 		{
 			name:       "chk_pesanan_total",
@@ -74,6 +74,9 @@ func AutoMigrate(database *gorm.DB) error {
 			constraint: "CHECK (nominal >= 0)",
 		},
 	}
+
+	// Pastikan chk_produk_status diperbarui pada DB yang sudah terlanjur dibuat sebelumnya
+	_ = database.Exec(`ALTER TABLE produk DROP CONSTRAINT IF EXISTS chk_produk_status;`).Error
 
 	for _, c := range constraints {
 		sql := fmt.Sprintf(`
