@@ -8,18 +8,18 @@
 *.test
 *.out
 
-# Postman — jangan commit environment yang terisi token asli kalau kamu
-# membuat salinan lokal berbeda dari yang di-track git.
+# Postman 
 postman/*.local.json
+postman/collections/New Collection/
 
 # OS/editor
 .DS_Store
 .vscode/
 .idea/
 
-# Mengabaikan folder .agents beserta seluruh isinya
-.agents/
+#
+.helper/
 
-# Mengabaikan semua file dengan ekstensi .md di seluruh direktori
+# Mengabaikan file .md
 *.md
 
