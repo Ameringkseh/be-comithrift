@@ -216,7 +216,13 @@ func (h *ProdukHandler) Update(c *fiber.Ctx) error {
 	}
 
 	if peran, _ := c.Locals("peran").(string); peran == models.PeranRelawan && req.Status != nil && *req.Status == models.StatusProdukTersedia {
-		return middleware.RespondError(c, fiber.StatusForbidden, "AKSES_DITOLAK", "Hanya Admin yang berwenang menyetujui penayangan produk.")
+		existing, err := h.service.GetByID(c.Context(), uint(id))
+		if err != nil {
+			return MapServiceError(c, err)
+		}
+		if existing.Status != models.StatusProdukTersedia {
+			return middleware.RespondError(c, fiber.StatusForbidden, "AKSES_DITOLAK", "Hanya Admin yang berwenang menyetujui penayangan produk.")
+		}
 	}
 
 	input := services.UpdateProdukInput{

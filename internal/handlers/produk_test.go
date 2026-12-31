@@ -129,3 +129,83 @@ func TestAdminCreateProduk(t *testing.T) {
 	}
 }
 
+func TestRelawanUpdateProdukSudahTersedia(t *testing.T) {
+	app, mock, secret := setupTestApp(t)
+
+	// Mock profile lookup untuk middleware RequireRole
+	mock.ExpectQuery(`SELECT \* FROM "profil_pengguna" WHERE id_pengguna = \$1 ORDER BY "profil_pengguna"\."id_pengguna" LIMIT \$2`).
+		WithArgs("relawan-1", 1).
+		WillReturnRows(sqlmock.NewRows([]string{"id_pengguna", "nama", "peran"}).
+			AddRow("relawan-1", "Relawan Fiktif", models.PeranRelawan))
+
+	// Mock GetByID di handler (verifikasi status awal sudah tersedia)
+	mock.ExpectQuery(`SELECT \* FROM "produk" WHERE id_produk = \$1 ORDER BY "produk"\."id_produk" LIMIT \$2`).
+		WithArgs(1, 1).
+		WillReturnRows(sqlmock.NewRows([]string{"id_produk", "nama_produk", "harga", "status"}).
+			AddRow(1, "Jaket Denim", 75000, models.StatusProdukTersedia))
+
+	// Mock GetByID di service Update
+	mock.ExpectQuery(`SELECT \* FROM "produk" WHERE id_produk = \$1 ORDER BY "produk"\."id_produk" LIMIT \$2`).
+		WithArgs(1, 1).
+		WillReturnRows(sqlmock.NewRows([]string{"id_produk", "nama_produk", "harga", "status"}).
+			AddRow(1, "Jaket Denim", 75000, models.StatusProdukTersedia))
+
+	// Mock UPDATE produk
+	mock.ExpectBegin()
+	mock.ExpectExec(`UPDATE "produk" SET`).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
+
+	// Mock GetByID setelah Update
+	mock.ExpectQuery(`SELECT \* FROM "produk" WHERE id_produk = \$1 ORDER BY "produk"\."id_produk" LIMIT \$2`).
+		WithArgs(1, 1).
+		WillReturnRows(sqlmock.NewRows([]string{"id_produk", "nama_produk", "harga", "deskripsi", "status"}).
+			AddRow(1, "Jaket Denim", 75000, "Pemakaian normal 1 tahun", models.StatusProdukTersedia))
+
+	payload := map[string]interface{}{
+		"deskripsi": "Pemakaian normal 1 tahun",
+		"status":    models.StatusProdukTersedia,
+	}
+	body, _ := json.Marshal(payload)
+
+	req := httptest.NewRequest(http.MethodPatch, "/api/admin/produk/1", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+createTestToken(secret, "relawan-1"))
+
+	resp, err := app.Test(req)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200, got: %d (err: %v)", resp.StatusCode, err)
+	}
+}
+
+func TestRelawanUpdateProdukMenungguPersetujuanToTersedia(t *testing.T) {
+	app, mock, secret := setupTestApp(t)
+
+	// Mock profile lookup untuk middleware RequireRole
+	mock.ExpectQuery(`SELECT \* FROM "profil_pengguna" WHERE id_pengguna = \$1 ORDER BY "profil_pengguna"\."id_pengguna" LIMIT \$2`).
+		WithArgs("relawan-1", 1).
+		WillReturnRows(sqlmock.NewRows([]string{"id_pengguna", "nama", "peran"}).
+			AddRow("relawan-1", "Relawan Fiktif", models.PeranRelawan))
+
+	// Mock GetByID di handler (status awal masih menunggu_persetujuan)
+	mock.ExpectQuery(`SELECT \* FROM "produk" WHERE id_produk = \$1 ORDER BY "produk"\."id_produk" LIMIT \$2`).
+		WithArgs(1, 1).
+		WillReturnRows(sqlmock.NewRows([]string{"id_produk", "nama_produk", "harga", "status"}).
+			AddRow(1, "Jaket Denim", 75000, models.StatusProdukMenungguPersetujuan))
+
+	payload := map[string]interface{}{
+		"deskripsi": "Pemakaian normal 1 tahun",
+		"status":    models.StatusProdukTersedia,
+	}
+	body, _ := json.Marshal(payload)
+
+	req := httptest.NewRequest(http.MethodPatch, "/api/admin/produk/1", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+createTestToken(secret, "relawan-1"))
+
+	resp, err := app.Test(req)
+	if err != nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403, got: %d (err: %v)", resp.StatusCode, err)
+	}
+}
+
