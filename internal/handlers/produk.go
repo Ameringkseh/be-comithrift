@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"be-comithrift/internal/middleware"
 	"be-comithrift/internal/models"
@@ -71,6 +72,9 @@ func MapServiceError(c *fiber.Ctx, err error) error {
 		return middleware.RespondError(c, fiber.StatusBadRequest, "NOMINAL_MELEBIHI_SALDO", err.Error())
 	case errors.Is(err, services.ErrValidasi):
 		return middleware.RespondError(c, fiber.StatusBadRequest, "VALIDASI_GAGAL", err.Error())
+	case errors.Is(err, services.ErrAksesDitolak):
+		msg := strings.TrimPrefix(err.Error(), services.ErrAksesDitolak.Error()+": ")
+		return middleware.RespondError(c, fiber.StatusForbidden, "AKSES_DITOLAK", msg)
 	default:
 		return middleware.RespondError(c, fiber.StatusInternalServerError, "KESALAHAN_SERVER", "Terjadi kesalahan internal pada server.")
 	}
@@ -215,15 +219,7 @@ func (h *ProdukHandler) Update(c *fiber.Ctx) error {
 		return middleware.RespondError(c, fiber.StatusBadRequest, "VALIDASI_GAGAL", fmt.Sprintf("Validasi input gagal: %v", err))
 	}
 
-	if peran, _ := c.Locals("peran").(string); peran == models.PeranRelawan && req.Status != nil && *req.Status == models.StatusProdukTersedia {
-		existing, err := h.service.GetByID(c.Context(), uint(id))
-		if err != nil {
-			return MapServiceError(c, err)
-		}
-		if existing.Status != models.StatusProdukTersedia {
-			return middleware.RespondError(c, fiber.StatusForbidden, "AKSES_DITOLAK", "Hanya Admin yang berwenang menyetujui penayangan produk.")
-		}
-	}
+	peran, _ := c.Locals("peran").(string)
 
 	input := services.UpdateProdukInput{
 		NamaProduk:   req.NamaProduk,
@@ -235,6 +231,7 @@ func (h *ProdukHandler) Update(c *fiber.Ctx) error {
 		Foto:         req.Foto,
 		Status:       req.Status,
 		CatatanAdmin: req.CatatanAdmin,
+		Peran:        peran,
 	}
 
 	updated, err := h.service.Update(c.Context(), uint(id), input)

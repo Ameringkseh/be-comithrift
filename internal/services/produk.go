@@ -29,6 +29,7 @@ type UpdateProdukInput struct {
 	Foto         *string
 	Status       *string
 	CatatanAdmin *string
+	Peran        string
 }
 
 type ProdukService interface {
@@ -118,6 +119,21 @@ func (s *produkService) Update(ctx context.Context, id uint, input UpdateProdukI
 	produk, err := s.GetByID(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+
+	if input.Peran == models.PeranRelawan {
+		if produk.Status == models.StatusProdukDipesan || produk.Status == models.StatusProdukTerjual {
+			return nil, fmt.Errorf("%w: Produk yang sedang dipesan atau sudah terjual tidak dapat diubah oleh Relawan.", ErrAksesDitolak)
+		}
+		if input.CatatanAdmin != nil && strings.TrimSpace(*input.CatatanAdmin) != strings.TrimSpace(produk.CatatanAdmin) {
+			return nil, fmt.Errorf("%w: Hanya Admin yang berwenang mengubah catatan admin.", ErrAksesDitolak)
+		}
+		if input.Status != nil && *input.Status != produk.Status {
+			isResubmit := produk.Status == models.StatusProdukDitolak && *input.Status == models.StatusProdukMenungguPersetujuan
+			if !isResubmit {
+				return nil, fmt.Errorf("%w: Relawan tidak berwenang mengubah status produk.", ErrAksesDitolak)
+			}
+		}
 	}
 
 	updates := make(map[string]interface{})

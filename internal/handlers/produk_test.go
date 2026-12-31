@@ -138,12 +138,6 @@ func TestRelawanUpdateProdukSudahTersedia(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"id_pengguna", "nama", "peran"}).
 			AddRow("relawan-1", "Relawan Fiktif", models.PeranRelawan))
 
-	// Mock GetByID di handler (verifikasi status awal sudah tersedia)
-	mock.ExpectQuery(`SELECT \* FROM "produk" WHERE id_produk = \$1 ORDER BY "produk"\."id_produk" LIMIT \$2`).
-		WithArgs(1, 1).
-		WillReturnRows(sqlmock.NewRows([]string{"id_produk", "nama_produk", "harga", "status"}).
-			AddRow(1, "Jaket Denim", 75000, models.StatusProdukTersedia))
-
 	// Mock GetByID di service Update
 	mock.ExpectQuery(`SELECT \* FROM "produk" WHERE id_produk = \$1 ORDER BY "produk"\."id_produk" LIMIT \$2`).
 		WithArgs(1, 1).
@@ -206,6 +200,125 @@ func TestRelawanUpdateProdukMenungguPersetujuanToTersedia(t *testing.T) {
 	resp, err := app.Test(req)
 	if err != nil || resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("expected 403, got: %d (err: %v)", resp.StatusCode, err)
+	}
+}
+
+func TestRelawanCannotChangeStatusToTerjual(t *testing.T) {
+	app, mock, secret := setupTestApp(t)
+
+	mock.ExpectQuery(`SELECT \* FROM "profil_pengguna" WHERE id_pengguna = \$1 ORDER BY "profil_pengguna"\."id_pengguna" LIMIT \$2`).
+		WithArgs("relawan-1", 1).
+		WillReturnRows(sqlmock.NewRows([]string{"id_pengguna", "nama", "peran"}).
+			AddRow("relawan-1", "Relawan Fiktif", models.PeranRelawan))
+
+	mock.ExpectQuery(`SELECT \* FROM "produk" WHERE id_produk = \$1 ORDER BY "produk"\."id_produk" LIMIT \$2`).
+		WithArgs(1, 1).
+		WillReturnRows(sqlmock.NewRows([]string{"id_produk", "nama_produk", "harga", "status"}).
+			AddRow(1, "Jaket Denim", 75000, models.StatusProdukTersedia))
+
+	body, _ := json.Marshal(map[string]interface{}{
+		"status": models.StatusProdukTerjual,
+	})
+
+	req := httptest.NewRequest(http.MethodPatch, "/api/admin/produk/1", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+createTestToken(secret, "relawan-1"))
+
+	resp, err := app.Test(req)
+	if err != nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403, got: %d (err: %v)", resp.StatusCode, err)
+	}
+}
+
+func TestRelawanCannotModifyCatatanAdmin(t *testing.T) {
+	app, mock, secret := setupTestApp(t)
+
+	mock.ExpectQuery(`SELECT \* FROM "profil_pengguna" WHERE id_pengguna = \$1 ORDER BY "profil_pengguna"\."id_pengguna" LIMIT \$2`).
+		WithArgs("relawan-1", 1).
+		WillReturnRows(sqlmock.NewRows([]string{"id_pengguna", "nama", "peran"}).
+			AddRow("relawan-1", "Relawan Fiktif", models.PeranRelawan))
+
+	mock.ExpectQuery(`SELECT \* FROM "produk" WHERE id_produk = \$1 ORDER BY "produk"\."id_produk" LIMIT \$2`).
+		WithArgs(1, 1).
+		WillReturnRows(sqlmock.NewRows([]string{"id_produk", "nama_produk", "harga", "status", "catatan_admin"}).
+			AddRow(1, "Jaket Denim", 75000, models.StatusProdukDitolak, "Foto kurang jelas"))
+
+	body, _ := json.Marshal(map[string]interface{}{
+		"catatan_admin": "",
+	})
+
+	req := httptest.NewRequest(http.MethodPatch, "/api/admin/produk/1", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+createTestToken(secret, "relawan-1"))
+
+	resp, err := app.Test(req)
+	if err != nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403, got: %d (err: %v)", resp.StatusCode, err)
+	}
+}
+
+func TestRelawanCannotEditSoldProduct(t *testing.T) {
+	app, mock, secret := setupTestApp(t)
+
+	mock.ExpectQuery(`SELECT \* FROM "profil_pengguna" WHERE id_pengguna = \$1 ORDER BY "profil_pengguna"\."id_pengguna" LIMIT \$2`).
+		WithArgs("relawan-1", 1).
+		WillReturnRows(sqlmock.NewRows([]string{"id_pengguna", "nama", "peran"}).
+			AddRow("relawan-1", "Relawan Fiktif", models.PeranRelawan))
+
+	mock.ExpectQuery(`SELECT \* FROM "produk" WHERE id_produk = \$1 ORDER BY "produk"\."id_produk" LIMIT \$2`).
+		WithArgs(1, 1).
+		WillReturnRows(sqlmock.NewRows([]string{"id_produk", "nama_produk", "harga", "status"}).
+			AddRow(1, "Jaket Denim", 75000, models.StatusProdukTerjual))
+
+	body, _ := json.Marshal(map[string]interface{}{
+		"harga": 10000,
+	})
+
+	req := httptest.NewRequest(http.MethodPatch, "/api/admin/produk/1", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+createTestToken(secret, "relawan-1"))
+
+	resp, err := app.Test(req)
+	if err != nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403, got: %d (err: %v)", resp.StatusCode, err)
+	}
+}
+
+func TestRelawanCanResubmitRejectedProduct(t *testing.T) {
+	app, mock, secret := setupTestApp(t)
+
+	mock.ExpectQuery(`SELECT \* FROM "profil_pengguna" WHERE id_pengguna = \$1 ORDER BY "profil_pengguna"\."id_pengguna" LIMIT \$2`).
+		WithArgs("relawan-1", 1).
+		WillReturnRows(sqlmock.NewRows([]string{"id_pengguna", "nama", "peran"}).
+			AddRow("relawan-1", "Relawan Fiktif", models.PeranRelawan))
+
+	mock.ExpectQuery(`SELECT \* FROM "produk" WHERE id_produk = \$1 ORDER BY "produk"\."id_produk" LIMIT \$2`).
+		WithArgs(1, 1).
+		WillReturnRows(sqlmock.NewRows([]string{"id_produk", "nama_produk", "harga", "status", "catatan_admin"}).
+			AddRow(1, "Jaket Denim", 75000, models.StatusProdukDitolak, "Foto kurang jelas"))
+
+	mock.ExpectBegin()
+	mock.ExpectExec(`UPDATE "produk" SET`).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
+
+	mock.ExpectQuery(`SELECT \* FROM "produk" WHERE id_produk = \$1 ORDER BY "produk"\."id_produk" LIMIT \$2`).
+		WithArgs(1, 1).
+		WillReturnRows(sqlmock.NewRows([]string{"id_produk", "nama_produk", "harga", "status", "catatan_admin"}).
+			AddRow(1, "Jaket Denim", 75000, models.StatusProdukMenungguPersetujuan, "Foto kurang jelas"))
+
+	body, _ := json.Marshal(map[string]interface{}{
+		"foto":   "https://example.com/foto-baru.jpg",
+		"status": models.StatusProdukMenungguPersetujuan,
+	})
+
+	req := httptest.NewRequest(http.MethodPatch, "/api/admin/produk/1", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+createTestToken(secret, "relawan-1"))
+
+	resp, err := app.Test(req)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200, got: %d (err: %v)", resp.StatusCode, err)
 	}
 }
 
