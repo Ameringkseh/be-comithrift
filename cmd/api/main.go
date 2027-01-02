@@ -13,6 +13,7 @@ package main
 
 import (
 	"log"
+	"strings"
 
 	_ "be-comithrift/docs"
 	"be-comithrift/internal/config"
@@ -54,9 +55,13 @@ func main() {
 
 	app.Use(recover.New())
 	app.Use(logger.New())
-	corsOrigins := cfg.CORSAllowedOrigins
-	if corsOrigins == "" {
-		corsOrigins = "*"
+	corsOrigins := strings.TrimSpace(cfg.CORSAllowedOrigins)
+	if cfg.Env == "production" {
+		if corsOrigins == "" || corsOrigins == "*" {
+			log.Fatalf("Konfigurasi tidak aman: CORS_ALLOWED_ORIGINS wajib diisi domain resmi (bukan '*' atau kosong) pada mode production")
+		}
+	} else if corsOrigins == "" {
+		corsOrigins = "http://localhost:5173,http://127.0.0.1:5500,http://localhost:5500"
 	}
 	app.Use(cors.New(cors.Config{
 		AllowOrigins: corsOrigins,
@@ -91,15 +96,19 @@ func main() {
 	api := app.Group("/api")
 	api.Get("/produk", produkHandler.GetList)
 	api.Get("/produk/:id", produkHandler.GetByID)
-	api.Post("/pesanan", pesananHandler.Create)
+	api.Post("/pesanan", middleware.AuditLog(), pesananHandler.Create)
 	api.Get("/donasi/ringkasan", donasiHandler.GetRingkasan)
 	api.Post("/midtrans/notification", midtransHandler.HandleNotification)
 	if cfg.Env == "development" {
+		log.Println("PERINGATAN DEV: route /api/dev/tokens AKTIF (ENV=development)")
 		api.Get("/dev/tokens", handlers.DevTokensHandler(gormDB, cfg.SupabaseJWTSecret))
+	} else {
+		log.Printf("Keamanan: route /api/dev/tokens NONAKTIF (ENV=%s)\n", cfg.Env)
 	}
 
-	// Route Admin/Relawan Produk dengan Middleware JWT + Role Check (Task 3.3, 3.4, 3.5)
+	// Route Admin/Relawan Produk dengan Middleware AuditLog + JWT + Role Check (Task 3.3, 3.4, 3.5)
 	admin := api.Group("/admin")
+	admin.Use(middleware.AuditLog())
 	admin.Use(middleware.VerifyJWT(cfg.SupabaseJWTSecret, cfg.SupabaseProjectURL))
 
 	// Endpoint produk dapat diakses oleh Relawan dan Admin

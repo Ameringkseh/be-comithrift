@@ -69,9 +69,9 @@ func DevTokensHandler(db *gorm.DB, secret string) fiber.Handler {
 			db.Create(&pesanan)
 		}
 
-		// 4. Buat token JWT yang ditandatangani untuk masing-masing user
+		// 4. Buat token JWT yang ditandatangani untuk masing-masing user (berlaku 24 jam)
 		now := time.Now()
-		exp := now.Add(365 * 24 * time.Hour).Unix()
+		exp := now.Add(24 * time.Hour).Unix()
 
 		adminClaims := jwt.MapClaims{
 			"sub":  admin.IDPengguna,
